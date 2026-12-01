@@ -84,48 +84,7 @@ function minimize(source) {
   const essential = new Set([...chart.values()].filter(indices => indices.length === 1).flat());
   const covered = new Set([...essential].flatMap(index => rows[index].cover));
   const uncovered = minterms.filter(value => !covered.has(value));
-  const candidates = uncovered.slice().sort((a, b) => chart.get(a).length - chart.get(b).length);
-  const rowCoverage = rows.map(prime => new Set(prime.cover));
-  let bestSize = Infinity;
-  let bestLiterals = Infinity;
-  let best = [];
-  const visited = new Set();
-
-  // Each uncovered minterm contributes a clause of interchangeable covering primes.
-  // Search only choices that satisfy the next unsatisfied clause.
-  function search(selected, remaining, literals) {
-    const size = selected.length;
-    if (size > bestSize || (size === bestSize && (remaining.length || literals > bestLiterals))) return;
-    const ordered = selected.slice().sort((a, b) => a - b);
-    const key = ordered.join(',');
-    if (visited.has(key)) return;
-    visited.add(key);
-    if (!remaining.length) {
-      if (size < bestSize || literals < bestLiterals) best = [];
-      bestSize = size;
-      bestLiterals = literals;
-      best.push(ordered);
-      return;
-    }
-    // Clauses sharing no candidate row each require a separate implicant.
-    const used = new Set();
-    let lowerBound = 0;
-    for (const value of remaining) {
-      const indices = chart.get(value);
-      if (indices.some(index => used.has(index))) continue;
-      lowerBound++;
-      if (size + lowerBound > bestSize) return;
-      indices.forEach(index => used.add(index));
-    }
-    const branches = chart.get(remaining[0]).map(index => ({
-      index,
-      remaining: remaining.filter(value => !rowCoverage[index].has(value)),
-    })).sort((a, b) => a.remaining.length - b.remaining.length);
-    for (const branch of branches) {
-      search([...selected, branch.index], branch.remaining, literals + rows[branch.index].literals.length);
-    }
-  }
-  search([], candidates, 0);
+  const best = petrick(uncovered, chart, rows);
   const expression = prime => prime.literals.map(({ name, inverted }) => name + (inverted ? "′" : '')).join('') || '1';
   return {
     mintermCount: minterms.length,
@@ -141,6 +100,63 @@ function minimize(source) {
       };
     }),
   };
+}
+
+// Each clause is the sum of the prime implicants covering one minterm.
+// Expand P = (X + Y + …)Q in factored form. In the X branch, X absorbs
+// every clause containing it, so only the clauses outside its coverage remain.
+function petrick(uncovered, chart, rows) {
+  if (!uncovered.length) return [[]];
+  const terms = uncovered.slice().sort((a, b) => chart.get(a).length - chart.get(b).length);
+  const bits = terms.map((_, index) => 1n << BigInt(index));
+  const clauses = terms.map(value => chart.get(value));
+  const coverage = rows.map(() => 0n);
+  clauses.forEach((indices, column) => {
+    indices.forEach(index => { coverage[index] |= bits[column]; });
+  });
+  // One additional product term costs more than the total literals in any cover.
+  const termPenalty = rows.reduce((total, row) => total + row.literals.length, 1);
+  const weights = rows.map(row => termPenalty + row.literals.length);
+  const memo = new Map([[0n, { cost: 0, factors: [] }]]);
+
+  function reduceProduct(remaining) {
+    const cached = memo.get(remaining);
+    if (cached) return cached;
+    const column = bits.findIndex(bit => Boolean(bit & remaining));
+    let cost = Infinity;
+    let factors = [];
+    for (const index of clauses[column]) {
+      const rest = remaining & ~coverage[index];
+      const total = weights[index] + reduceProduct(rest).cost;
+      if (total < cost) {
+        cost = total;
+        factors = [];
+      }
+      if (total === cost) factors.push({ index, rest });
+    }
+    const reduced = { cost, factors };
+    memo.set(remaining, reduced);
+    return reduced;
+  }
+
+  const all = (1n << BigInt(terms.length)) - 1n;
+  reduceProduct(all);
+  const products = new Map();
+  function expand(remaining, selected) {
+    if (remaining === 0n) {
+      // P + P = P when different expansion paths select the same rows.
+      const product = selected.slice().sort((a, b) => a - b);
+      products.set(product.join(','), product);
+      return;
+    }
+    for (const { index, rest } of memo.get(remaining).factors) {
+      selected.push(index);
+      expand(rest, selected);
+      selected.pop();
+    }
+  }
+  expand(all, []);
+  return [...products.values()];
 }
 
 function nandExpression(cover) {
