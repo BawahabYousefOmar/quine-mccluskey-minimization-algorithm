@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Minimize Boolean functions with Quine–McCluskey and export gate-level Verilog.">
+  <title>Logic Minimizer</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header><div class="shell brand"><span class="mark" aria-hidden="true">∧</span> Digital Design Lab</div></header>
+  <main class="shell">
+    <div class="intro">
+      <h1>Logic Minimizer</h1>
+      <p>Use Quine–McCluskey to simplify a Boolean function, inspect prime implicants, and export a Verilog module.</p>
+    </div>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="input-title">
+        <h2 id="input-title">Boolean function</h2>
+        <form id="form">
+          <div class="label-row"><label for="circuit">Circuit input</label><button id="example" type="button" class="subtle">Load example</button></div>
+          <textarea id="circuit" rows="6" spellcheck="false" aria-describedby="format">3
+m1,m3,m6,m7
+d0,d5</textarea>
+          <p id="format" class="hint">Enter 1–20 variables on line one. On line two, use comma-separated minterms (<code>m1</code>) or maxterms (<code>M1</code>). Add optional don’t-cares (<code>d0</code>) on line three.</p>
+          <div class="actions">
+            <button class="primary" id="run" type="submit">Minimize</button>
+            <label for="file" class="file-button">Open .txt file<input id="file" type="file" accept=".txt,text/plain"></label>
+            <button id="cancel" type="button" hidden>Cancel</button>
+          </div>
+          <p class="status" id="status" role="status"></p>
+        </form>
+      </section>
+      <section class="panel" aria-labelledby="results-title">
+        <div class="label-row"><h2 id="results-title">Results</h2><span id="count" class="hint"></span></div>
+        <p id="empty" class="empty">Minimize a function to see its solutions here.</p>
+        <div id="results" hidden>
+          <div id="choices" class="label-row"><label for="solution">Minimum cover</label><select id="solution"></select></div>
+          <h3>Sum of products</h3><pre id="sop" class="sop"></pre>
+          <h3>NAND-only form</h3><pre id="nand"></pre>
+          <details><summary>Prime implicants</summary><p id="uncovered" class="hint"></p><div class="table-wrap"><table><thead><tr><th>Pattern</th><th>Expression</th><th>Minterms covered</th><th>Essential</th></tr></thead><tbody id="primes"></tbody></table></div></details>
+          <details><summary>Verilog module</summary><pre id="verilog"></pre></details>
+          <a class="download" id="download" download>Download Verilog</a>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
